@@ -1,0 +1,7 @@
+# Generated vim help tags
+/doc/tags
+
+# OS / editor cruft
+.DS_Store
+*.swp
+*.swo
