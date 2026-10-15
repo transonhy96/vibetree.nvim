@@ -75,14 +75,18 @@ local function ensure_terminal(path)
   if entry and is_valid_buf(entry.buf) then
     return entry.buf
   end
-  -- Create a fresh normal buffer and make it current in the term window,
-  -- then termopen() converts it into a terminal buffer.
-  local buf = vim.api.nvim_create_buf(true, false)
+  -- Create an unlisted buffer and make it current in the term window,
+  -- then termopen() converts it into a terminal buffer. Unlisted so
+  -- bufferline.nvim and `:ls` don't show it.
+  local buf = vim.api.nvim_create_buf(false, false)
   vim.api.nvim_set_option_value("bufhidden", "hide", { buf = buf })
+  vim.api.nvim_set_option_value("buflisted", false, { buf = buf })
   vim.api.nvim_win_set_buf(state.term_win, buf)
   vim.api.nvim_set_current_win(state.term_win)
   local shell = config.options.shell or vim.o.shell
   local job = vim.fn.termopen(shell, { cwd = path })
+  -- termopen may re-set some buffer options; re-assert unlisted.
+  vim.api.nvim_set_option_value("buflisted", false, { buf = buf })
   vim.api.nvim_buf_set_name(buf, "vibetree://term/" .. path)
   -- Mark buffer as vibetree terminal for the TermOpen autocmd to match.
   vim.b[buf].vibetree_term = true
@@ -286,6 +290,17 @@ local function style_sidebar_win(win)
   vim.api.nvim_set_option_value("cursorline", true, { win = win })
   vim.api.nvim_set_option_value("list", false, { win = win })
   vim.api.nvim_set_option_value("wrap", false, { win = win })
+  -- Suppress winbar on vibetree sidebar (LazyVim uses it for breadcrumbs).
+  pcall(vim.api.nvim_set_option_value, "winbar", "", { win = win })
+end
+
+-- Apply terminal-window styling (hide winbar, no line numbers).
+local function style_term_win(win)
+  vim.api.nvim_set_option_value("number", false, { win = win })
+  vim.api.nvim_set_option_value("relativenumber", false, { win = win })
+  vim.api.nvim_set_option_value("signcolumn", "no", { win = win })
+  vim.api.nvim_set_option_value("foldcolumn", "0", { win = win })
+  pcall(vim.api.nvim_set_option_value, "winbar", "", { win = win })
 end
 
 -- Public: open the vibetree layout.
@@ -307,8 +322,13 @@ function M.open()
   -- Take over the whole screen: close other windows.
   pcall(vim.cmd, "silent! only")
 
+  -- Global statusline (single bar at the very bottom, not per-window).
+  state._prev_laststatus = vim.o.laststatus
+  vim.o.laststatus = 3
+
   -- Current window becomes the terminal pane; split a sidebar to the left.
   state.term_win = vim.api.nvim_get_current_win()
+  style_term_win(state.term_win)
   vim.cmd("topleft " .. config.options.sidebar_width .. "vsplit")
   state.sidebar_win = vim.api.nvim_get_current_win()
 
@@ -347,6 +367,11 @@ function M.close()
   end
   state.sidebar_win = nil
   state.term_win = nil
+  -- Restore previous laststatus.
+  if state._prev_laststatus then
+    vim.o.laststatus = state._prev_laststatus
+    state._prev_laststatus = nil
+  end
 end
 
 -- Public: toggle.
