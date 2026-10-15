@@ -603,11 +603,7 @@ function M.delete_worktree(w)
       vim.notify("vibetree: delete failed\n" .. msg, vim.log.levels.ERROR)
       return
     end
-    -- Wipe its terminal buffer if any.
     local entry = state.terminals[w.path]
-    if entry and is_valid_buf(entry.buf) then
-      pcall(vim.api.nvim_buf_delete, entry.buf, { force = true })
-    end
     state.terminals[w.path] = nil
     if state.current == w.path then
       state.current = nil
@@ -621,7 +617,23 @@ function M.delete_worktree(w)
       end
     end
     M.refresh()
-    if state.current then show_terminal(state.current) end
+    -- Swap another buffer into term_win BEFORE wiping the old terminal:
+    -- deleting a buffer closes every window displaying it, which would take
+    -- the whole terminal pane down when deleting the current worktree.
+    local prev_win = vim.api.nvim_get_current_win()
+    if is_valid_win(state.term_win) then
+      if state.current then
+        show_terminal(state.current)
+      else
+        vim.api.nvim_win_set_buf(state.term_win, vim.api.nvim_create_buf(false, true))
+      end
+    end
+    if entry and is_valid_buf(entry.buf) then
+      pcall(vim.api.nvim_buf_delete, entry.buf, { force = true })
+    end
+    if is_valid_win(prev_win) then
+      vim.api.nvim_set_current_win(prev_win)
+    end
   end)
 end
 
