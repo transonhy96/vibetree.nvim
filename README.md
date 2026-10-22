@@ -1,22 +1,18 @@
 # vibetree.nvim
 
-A Neovim dashboard replacement that lists git worktrees in a sidebar with
-a per-worktree persistent terminal in the adjacent pane. Switching between
-worktrees swaps the terminal buffer so running shells, REPLs, watchers and
-background jobs survive across switches.
+A Neovim dashboard replacement that shows your git worktrees as tabs across
+the top, with a persistent terminal per worktree below. Open several
+worktrees at once and they tile into a grid automatically. Running shells,
+REPLs, watchers and background jobs survive while their pane is closed.
 
 ```
-┌──────────────────┬────────────────────────────────────────┐
-│   vibetree       │                                        │
-│                  │                                        │
-│  * main          │   $ npm run dev                        │
-│    feat/auth     │     ready on http://localhost:3000     │
-│    hotfix/typo   │                                        │
-│                  │                                        │
-│  [c]reate        │                                        │
-│  [d]elete        │                                        │
-│  [<CR>] switch   │                                        │
-└──────────────────┴────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────┐
+│ vibetree   1  ● main ×   2  ● feat/auth ×   3  hotfix    +   │
+├──────────────────────────────┬───────────────────────────────┤
+│ 1  main                      │ 2  feat/auth                  │
+│ $ npm run dev                │ $ claude                      │
+│   ready on localhost:3000    │                               │
+└──────────────────────────────┴───────────────────────────────┘
 ```
 
 ## Prerequisites
@@ -28,7 +24,7 @@ background jobs survive across switches.
   LazyVim's snacks.nvim dashboard by replacing it on startup. It also works
   with stock Neovim / lazy.nvim, but the auto-replace on `VimEnter` targets
   LazyVim's default setup.
-- A **Nerd Font** is recommended for the sidebar icons (``, ``, ``).
+- A **Nerd Font** is recommended for the tab icons (``, ``, ``).
   Without one, the icons render as tofu. You can override them in config.
 
 ## Installation
@@ -43,7 +39,6 @@ return {
     lazy = false,
     priority = 1000, -- load before the default dashboard
     opts = {
-      sidebar_width = 32,
       auto_open = true,
     },
     config = function(_, opts)
@@ -88,33 +83,41 @@ shown.
 | --- | --- |
 | `<leader>ve` | Toggle vibetree |
 
-### Sidebar (the worktree list)
+### Header (the worktree tabs)
 
 | Key | Action |
 | --- | --- |
-| `j` / `<Down>` | Next worktree (wraps) |
-| `k` / `<Up>` | Previous worktree (wraps) |
-| `<CR>` / `o` | Switch to worktree under cursor (auto-focuses terminal) |
+| `l` / `<Right>` / `w` | Select next tab (wraps) |
+| `h` / `<Left>` / `b` | Select previous tab (wraps) |
+| `<CR>` / `o` | Open the selected worktree as a new pane, or focus its pane if already open |
+| `x` | Close the selected worktree's pane (its terminal keeps running) |
+| Left click on a tab | Same as `<CR>` |
+| Left click on `×` | Close that pane |
+| Left click on `+` | Create a new worktree |
+| Middle click on a tab | Close that pane (when the header is focused) |
 | `c` | Create a new worktree (single prompt, fetches origin first) |
-| `d` | Delete worktree under cursor (popup with optional branch delete) |
+| `d` | Delete the selected worktree (popup with optional branch delete) |
 | `r` | Refresh worktree list |
-| `i` | Toggle path detail display |
-| `<Tab>` | Focus terminal pane |
-| `<C-Tab>` | Cycle to next worktree |
-| `<C-S-Tab>` | Cycle to previous worktree |
-| `<C-1>` .. `<C-9>` | Jump to the N-th worktree |
+| `<Tab>` | Focus the active pane |
+| `<A-l>` / `<A-h>` | Focus the next / previous open pane after the selected tab |
+| `<C-1>` .. `<C-9>` | Open / focus the N-th worktree |
 | `q` | Close vibetree |
 
 ### Terminal pane
 
 | Key | Action |
 | --- | --- |
-| `<C-h>` | Focus sidebar (works in terminal and normal mode) |
+| `<C-h>` | Focus the header (works in terminal and normal mode) |
 | `<C-q>` | Exit terminal mode |
 | `<Esc><Esc>` | Exit terminal mode |
-| `<C-Tab>` | Cycle to next worktree (stays in terminal, resumes insert) |
-| `<C-S-Tab>` | Cycle to previous worktree |
-| `<C-1>` .. `<C-9>` | Jump to the N-th worktree |
+| `<C-Tab>` | Swap this pane to the next worktree that isn't already open |
+| `<C-S-Tab>` | Swap this pane to the previous worktree |
+| `<A-l>` / `<A-h>` | Focus the next / previous open pane, in tab order (wraps) |
+| `<C-1>` .. `<C-9>` | Open / focus the N-th worktree |
+| `:q` | Close this pane; the rest re-tile (the terminal keeps running) |
+
+You can also move between panes with the normal window commands
+(`<C-w>h/j/k/l` from normal mode) or a mouse click.
 
 > After exiting terminal mode with `<C-q>` or `<Esc><Esc>`, press `<Space>`
 > (leader) to trigger LazyVim's which-key menu just like on any other buffer.
@@ -125,9 +128,40 @@ shown.
 
 ## Workflows
 
+### Multiple worktrees side by side
+
+Opening a worktree that isn't shown yet adds a pane, and the panes are
+re-tiled into a grid:
+
+```
+1 pane      2 panes     3 panes     4 panes     5 panes
+┌───────┐   ┌───┬───┐   ┌───┬───┐   ┌───┬───┐   ┌──┬──┬──┐
+│   A   │   │ A │ B │   │ A │ B │   │ A │ B │   │A │B │C │
+│       │   │   │   │   ├───┴───┤   ├───┼───┤   ├──┴┬─┴──┤
+│       │   │   │   │   │   C   │   │ C │ D │   │ D │ E  │
+└───────┘   └───┴───┘   └───────┘   └───┴───┘   └───┴────┘
+```
+
+On startup, vibetree opens a pane for the worktree Neovim was started in,
+unless that's the main worktree; then it starts with no panes and you pick
+tabs to open.
+
+Columns are `ceil(sqrt(n))`; the last row takes whatever is left over and
+stretches to full width. With more than one pane, each pane gets a winbar
+with its number and branch. Open tabs are marked `●` in the header; the
+focused pane's tab is highlighted.
+
+Panes are divided by heavy lines (`┃ ━ ╋`) coloured like your theme's
+`FloatBorder`, since many themes draw `WinSeparator` close to the
+background. Override the colour with the `VibetreeSeparator` highlight:
+
+```lua
+vim.api.nvim_set_hl(0, "VibetreeSeparator", { fg = "#ff9e64" })
+```
+
 ### Create a new worktree
 
-Press `c` in the sidebar. Vibetree will:
+Press `c` in the header (or click `+`). Vibetree will:
 
 1. Prompt for a branch name
 2. Run `git fetch origin` — **aborts if fetch fails**, so you never branch
@@ -137,14 +171,14 @@ Press `c` in the sidebar. Vibetree will:
    then `origin/master`)
 4. Create the worktree at `<main-worktree-path>-<branch>` with
    `git worktree add -b <branch> <path> <origin/default>`
-5. Switch you into the new worktree's terminal
+5. Open the new worktree as a pane and focus its terminal
 
 Example: main worktree at `/work/myapp`, new branch `feat/login`, result:
 `/work/myapp-feat/login`.
 
 ### Delete a worktree
 
-Press `d` on a worktree. A confirmation popup appears:
+Select a tab and press `d`. A confirmation popup appears:
 
 ```
 ╭────────── Confirm ──────────╮
@@ -167,15 +201,15 @@ Press `d` on a worktree. A confirmation popup appears:
 
 ### Per-worktree terminal persistence
 
-Each worktree gets its own terminal buffer the first time you switch to it.
-The buffer stays alive in the background when hidden, so:
+Each worktree gets its own terminal buffer the first time you open it.
+The buffer stays alive in the background when its pane is closed, so:
 
 - Scrollback is preserved
 - Running processes (dev servers, `watch`, `tail -f`, REPLs) keep running
 - Shell state (cwd, history, environment) is preserved
 
 Closing vibetree with `q` does **not** kill the terminals — reopening
-restores them. Only `:qa` or deleting the worktree itself terminates them.
+restores them in the same panes. Only `:qa` or deleting the worktree itself terminates them.
 
 ## Configuration
 
@@ -183,9 +217,6 @@ Full default config:
 
 ```lua
 require("vibetree").setup({
-  -- Width of the worktree sidebar in columns.
-  sidebar_width = 32,
-
   -- Auto-open on VimEnter when nvim is started with no file args
   -- inside a git repository.
   auto_open = true,
@@ -193,7 +224,7 @@ require("vibetree").setup({
   -- Shell used for per-worktree terminals. nil = &shell.
   shell = nil,
 
-  -- Sidebar icons. Requires a Nerd Font for the defaults.
+  -- Tab icons. Requires a Nerd Font for the defaults.
   icons = {
     current  = "",
     branch   = "",
@@ -201,9 +232,10 @@ require("vibetree").setup({
     bare     = "",
   },
 
-  -- Sidebar keymaps. Set any value to false to disable.
+  -- Header keymaps. Set any value to false to disable.
   keys = {
-    switch     = { "<CR>", "o" },
+    open       = { "<CR>", "o" }, -- open as pane / focus pane
+    close_pane = "x",
     create     = "c",
     delete     = "d",
     refresh    = "r",
@@ -212,9 +244,12 @@ require("vibetree").setup({
     help       = "?",
   },
 
-  -- Terminal-buffer keymap to jump focus back to the sidebar.
+  -- Terminal-buffer keymap to jump focus to the header.
   -- Set to false to disable.
-  term_focus_sidebar = "<C-h>",
+  term_focus_header = "<C-h>",
+
+  -- Focus the previous/next open pane in tab order. Set to false to disable.
+  pane_keys = { prev = "<A-h>", next = "<A-l>" },
 })
 ```
 
@@ -249,7 +284,7 @@ opts = {
 
 **Terminal "eats" all keys — can't escape.** Restart Neovim. Changes to
 `vibetree` source don't propagate to already-spawned terminal buffers;
-lazy.nvim caches Lua modules. From the sidebar, `:VibetreeDiag` will list
+lazy.nvim caches Lua modules. From the header, `:VibetreeDiag` will list
 the keymaps actually installed on each terminal buffer.
 
 **`<C-Tab>` or `<C-N>` does nothing.** Your terminal emulator isn't
